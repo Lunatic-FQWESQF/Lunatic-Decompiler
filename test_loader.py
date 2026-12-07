@@ -19,7 +19,7 @@ requests=0
 function request(r)
  requests=requests+1; capturedRequest=r
  if failTransport then error('offline') end
- return {StatusCode=httpStatus or 200, Body='REAL RESPONSE'}
+ return {StatusCode=httpStatus or 200, Body=responseBody or 'REAL RESPONSE'}
 end
 '''.replace('CONFIG',config))
     client=lua.execute(source)
@@ -37,3 +37,23 @@ l,c=runtime('{InstallGlobals=false}');assert l.globals().decompile is None;count
 l,c=runtime('{Backend="lunatic", BaseURL="https://backend.example"}');assert c.decompile('foo')=='LOCAL SOURCE';assert l.globals().capturedRequest.Url=='https://backend.example/api/run';count+=1
 l,c=runtime();assert c.cfg('foo')=='REAL RESPONSE';assert l.globals().capturedRequest.Headers['Content-Type']=='text/plain';assert l.globals().capturedRequest.Body=='Zm9v';count+=1
 print(f'{count} mocked client checks passed (Lua runtime via lupa; not a Roblox test)')
+
+# Exact source header cleanup, with CRLF preservation and arbitrary comments intact.
+banner='-- [[ lunaux-decompiler.dev | v1.4.9 | discord.gg/2mJUD4XDDT ]]\r\n-- [[ Luau version 14 | Types version 3 | took 0.2ms ]]\r\n\r\n-- user comment\r\nprint("hello")'
+l,c=runtime();l.globals().responseBody=banner
+assert c.decompile('foo')=='-- user comment\r\nprint("hello")'
+assert c.disassemble('foo')==banner
+assert c.cfg('foo')==banner
+l,c=runtime('{StripHeaders=false}');l.globals().responseBody=banner;assert c.decompile('foo')==banner
+l,c=runtime();l.globals().responseBody='-- user comment\nprint(1)';assert c.decompile('foo')=='-- user comment\nprint(1)'
+# Fake Roblox Instances model class inheritance; no engine or access bypass involved.
+for kind in ('Script','LocalScript','ModuleScript'):
+ l,c=runtime();l.execute('''
+ function typeof(v) if type(v)=='table' and v.mockInstance then return 'Instance' end return type(v) end
+ function getscriptbytecode(v) return 'bytecode' end
+ sample={mockInstance=true, IsA=function(self,n) return n=='LuaSourceContainer' end}
+ ''')
+ assert c.decompile(l.globals().sample)=='REAL RESPONSE'
+l.execute("function getscriptbytecode(v) error('not available') end")
+assert 'Bytecode extraction failed' in c.decompile(l.globals().sample)
+print('9 additional header/class/error checks passed; total 23 mocked checks')
