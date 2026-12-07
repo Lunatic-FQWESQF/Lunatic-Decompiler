@@ -31,16 +31,21 @@ end
 local function rawBytecode(source)
     if type(source) == "string" then return source end
     assert(typeof(source) == "Instance", "Expected a script Instance or raw bytecode string")
-    assert(source:IsA("LocalScript") or source:IsA("ModuleScript"), "Only accessible LocalScript/ModuleScript bytecode is supported")
+    -- Covers LocalScript, ModuleScript, and Script, including RunContext.Client.
+    -- Class eligibility does not imply bytecode is replicated or accessible.
+    assert(source:IsA("LuaSourceContainer"), "Expected a LuaSourceContainer (Script, LocalScript, or ModuleScript)")
     assert(type(getscriptbytecode) == "function", "getscriptbytecode is unavailable")
-    return getscriptbytecode(source)
+    local ok, bytecode = pcall(getscriptbytecode, source)
+    assert(ok, "Bytecode extraction failed; the script may be server-only or inaccessible: " .. tostring(bytecode))
+    assert(type(bytecode) == "string" and #bytecode > 0, "No accessible bytecode returned; server-only code cannot be recovered from a client")
+    return bytecode
 end
 local function errorComment(message)
     return "-- Lunatic Decompiler Error: " .. tostring(message):gsub("[\r\n]", " ")
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.1.0",
+    Version = "1.2.0",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -110,9 +115,28 @@ local function perform(mode, source, options)
     end
     return result
 end
+-- Presentation-only cleanup. Never strip licenses or arbitrary source comments.
+-- CFG JSON and disassembly remain unchanged. Retain upstream credit in this file.
+local function cleanSourceHeader(text)
+    if config.StripHeaders == false then return text end
+    local removed = false
+    for _ = 1, 2 do
+        local line, rest = text:match("^([^\n]*)\n(.*)$")
+        if not line then break end
+        line = line:gsub("\r$", "")
+        local banner = line:match("^%-%- %[%[ lunaux%-decompiler%.dev |.* %]%]$")
+        local metadata = line:match("^%-%- %[%[ Luau version %d+ | Types version %d+ | took .* %]%]$")
+        if not banner and not metadata then break end
+        text = rest
+        removed = true
+    end
+    if removed then text = text:gsub("^\r?\n", "", 1) end
+    return text
+end
 local function call(mode, source, options)
     local ok, result = pcall(perform, mode, source, options)
-    return ok and result or errorComment(result)
+    if not ok then return errorComment(result) end
+    return mode == "decompile" and cleanSourceHeader(result) or result
 end
 function LunaUX.decompile(source, options) return call("decompile", source, options) end
 function LunaUX.disassemble(source) return call("disassemble", source) end
