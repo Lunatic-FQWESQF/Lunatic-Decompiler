@@ -1,5 +1,6 @@
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+from output import clean_source_header
 import json,subprocess,base64,time,hashlib,threading
 ROOT=Path(__file__).resolve().parent
 PYTHON=ROOT/'runtime/python/bin/python3'
@@ -10,7 +11,7 @@ def run(req):
     if req.get('mode','decompile') not in ('decompile','disassemble','cfg'): raise ValueError('Unsupported operation')
     b=base64.b64decode(req.get('bytecode',''),validate=True)
     if not b or len(b)>LIMIT: raise ValueError('Supply bytecode between 1 byte and 2 MiB')
-    if b[0] not in range(3,12): raise ValueError('Unsupported Luau bytecode version. Use raw .luauc/.bin, not source, model, or compressed data.')
+    if b[0] not in range(3,15): raise ValueError('Unsupported Luau bytecode version. Use raw .luauc/.bin, not source, model, or compressed data.')
     opts=req.get('options',{})
     if not isinstance(opts,dict) or any(k not in OPTIONS or type(v)!=bool for k,v in opts.items()): raise ValueError('Unknown option or non-boolean value')
     if not slots.acquire(blocking=False): raise ValueError('Engine busy. Please retry shortly.')
@@ -19,6 +20,8 @@ def run(req):
         p=subprocess.run([str(PYTHON),str(ROOT/'worker.py')],input=json.dumps(req),capture_output=True,text=True,timeout=25,cwd=ROOT)
         try: out=json.loads(p.stdout)
         except Exception: raise ValueError('Native engine failed safely in an isolated process (exit %s)'%p.returncode)
+        if req.get('mode','decompile')=='decompile' and out.get('ok'):
+            out['output']=clean_source_header(out['output'])
         out.update(elapsed=round((time.perf_counter()-start)*1000),size=len(b),sha256=hashlib.sha256(b).hexdigest())
         return out
     except subprocess.TimeoutExpired: raise ValueError('Engine exceeded the 25 second execution limit')
