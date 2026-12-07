@@ -45,7 +45,7 @@ local function errorComment(message)
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.4.0",
+    Version = "1.4.1",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -88,23 +88,60 @@ local function perform(mode, source, options)
     running = true
     -- Always clear the lock, including when the transport throws an exception.
     local success, result = pcall(function()
-        local waitTime = 0.5 - (os.clock() - lastRequest)
-        if waitTime > 0 then task.wait(waitTime) end
-        lastRequest = os.clock()
-        local response = requestFn({Url = url, Method = "POST", Headers = {["Content-Type"] = contentType}, Body = body})
-        assert(type(response) == "table", "HTTP transport returned no response")
-        local status = tonumber(response.StatusCode or response.Status) or 0
-        local text = response.Body or ""
-        if status < 200 or status >= 300 then
-            error("HTTP " .. status .. ": " .. text:sub(1, 600), 0)
+        local maxRetries = math.floor(math.max(0, math.min(tonumber(config.MaxRetries) or 2, 3)))
+        local baseDelay = math.max(0.5, math.min(tonumber(config.RetryDelay) or 1, 10))
+        local function fail(code, message, status, attempts, retryable)
+            error(setmetatable({code = code, message = message, httpStatus = status,
+                attempts = attempts, retryable = retryable}, {__tostring = function(e) return e.message end}), 0)
         end
-        if backend == "lunatic" then
-            local parsed = HttpService:JSONDecode(text)
-            assert(parsed.ok and type(parsed.output) == "string", parsed.error or "Invalid backend response")
-            return parsed.output
+        for attempt = 1, maxRetries + 1 do
+            local waitTime = 0.5 - (os.clock() - lastRequest)
+            if waitTime > 0 then task.wait(waitTime) end
+            lastRequest = os.clock()
+            local sent, response = pcall(requestFn, {Url = url, Method = "POST",
+                Headers = {["Content-Type"] = contentType}, Body = body})
+            local status = sent and type(response) == "table" and tonumber(response.StatusCode or response.Status) or 0
+            status = status or 0
+            local text = sent and type(response) == "table" and response.Body or ""
+            if type(text) ~= "string" then text = "" end
+            local transient = not sent or status == 0 or status == 408 or status == 425
+                or status == 500 or status == 502 or status == 503 or status == 504
+            if sent and status >= 200 and status < 300 then
+                if backend == "lunatic" then
+                    local decoded, parsed = pcall(function() return HttpService:JSONDecode(text) end)
+                    if not decoded or type(parsed) ~= "table" then
+                        fail("INVALID_RESPONSE", "Backend returned invalid JSON", status, attempt, false)
+                    end
+                    if not parsed.ok or type(parsed.output) ~= "string" then
+                        fail("ENGINE_ERROR", tostring(parsed.error or "Invalid backend response"), status, attempt, false)
+                    end
+                    return parsed.output
+                end
+                return text
+            end
+            local headers = sent and type(response) == "table" and response.Headers or {}
+            local retryAfter = type(headers) == "table" and tonumber(headers["Retry-After"] or headers["retry-after"]) or nil
+            -- Never automatically retry rate limits or authentication failures.
+            -- Do not shorten a server-requested numeric wait to force a retry.
+            if transient and attempt <= maxRetries and (not retryAfter or retryAfter <= 10) then
+                task.wait(math.max(baseDelay * 2 ^ (attempt - 1), retryAfter or 0))
+            else
+                local detail = text:gsub("[\r\n]", " "):sub(1, 300)
+                if status == 0 then
+                    fail("TRANSPORT_ERROR", "HTTP transport failed after " .. attempt .. " attempt(s): " .. tostring(response):sub(1, 200), nil, attempt, true)
+                end
+                local message = "HTTP " .. status .. " after " .. attempt .. " attempt(s): " .. detail
+                if status == 500 then
+                    message = message .. ". Backend failed; this may be an engine/input compatibility issue or a temporary service failure. No source was recovered."
+                elseif status == 429 then
+                    message = message .. ". Rate limited; wait before trying again."
+                elseif status == 401 or status == 403 then
+                    message = message .. ". Backend denied access; retries will not bypass this."
+                end
+                if retryAfter then message = message .. " Retry-After: " .. retryAfter .. " seconds." end
+                fail(status == 429 and "RATE_LIMITED" or "HTTP_ERROR", message, status, attempt, transient)
+            end
         end
-        -- The upstream Python HTTP client returns response text verbatim.
-        return text
     end)
     running = false
     if not success then error(result, 0) end
@@ -218,7 +255,10 @@ function LunaUX.decompileDetailed(source, options)
         return text, data:byte(1)
     end)
     if not ok then
-        return {ok = false, error = tostring(result), warnings = {}, syntaxValidated = false,
+        local failure = type(result) == "table" and result or {}
+        return {ok = false, error = tostring(result), errorCode = failure.code or "CLIENT_ERROR",
+            httpStatus = failure.httpStatus, attempts = failure.attempts,
+            retryable = failure.retryable or false, warnings = {}, syntaxValidated = false,
             semanticValidated = false, engine = "LunaUX", backend = backend}
     end
     local diagnosis = LunaUX.diagnose(result)
