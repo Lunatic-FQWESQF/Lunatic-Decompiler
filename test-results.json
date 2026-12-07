@@ -1,0 +1,398 @@
+[
+  {
+    "sample": "AndOrChains.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 509
+  },
+  {
+    "sample": "AndOrChains.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 485
+  },
+  {
+    "sample": "AndOrChains.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 518
+  },
+  {
+    "sample": "BinaryOperationCF.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 483
+  },
+  {
+    "sample": "BinaryOperationCF.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 397
+  },
+  {
+    "sample": "BinaryOperationCF.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 438
+  },
+  {
+    "sample": "BinaryOperationSimple.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 378
+  },
+  {
+    "sample": "BinaryOperationSimple.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 399
+  },
+  {
+    "sample": "BinaryOperationSimple.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 462
+  },
+  {
+    "sample": "ChainedComparisons.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 457
+  },
+  {
+    "sample": "ChainedComparisons.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 402
+  },
+  {
+    "sample": "ChainedComparisons.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 407
+  },
+  {
+    "sample": "ClassMethods.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 413
+  },
+  {
+    "sample": "ClassMethods.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 416
+  },
+  {
+    "sample": "ClassMethods.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 382
+  },
+  {
+    "sample": "Compoundops.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 409
+  },
+  {
+    "sample": "Compoundops.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 427
+  },
+  {
+    "sample": "Compoundops.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 437
+  },
+  {
+    "sample": "DeadDiscards.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 472
+  },
+  {
+    "sample": "DeadDiscards.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 429
+  },
+  {
+    "sample": "DeadDiscards.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 414
+  },
+  {
+    "sample": "FunctionMultiReturn.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 433
+  },
+  {
+    "sample": "FunctionMultiReturn.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 443
+  },
+  {
+    "sample": "FunctionMultiReturn.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 411
+  },
+  {
+    "sample": "GenericForLoop.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 424
+  },
+  {
+    "sample": "GenericForLoop.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 428
+  },
+  {
+    "sample": "GenericForLoop.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 417
+  },
+  {
+    "sample": "GuardClauses.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 499
+  },
+  {
+    "sample": "GuardClauses.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 479
+  },
+  {
+    "sample": "GuardClauses.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 455
+  },
+  {
+    "sample": "LoopScopedLocals.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 407
+  },
+  {
+    "sample": "LoopScopedLocals.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 424
+  },
+  {
+    "sample": "LoopScopedLocals.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 424
+  },
+  {
+    "sample": "MethodDefinitions.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 409
+  },
+  {
+    "sample": "MethodDefinitions.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 417
+  },
+  {
+    "sample": "MethodDefinitions.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 431
+  },
+  {
+    "sample": "NestedConditions.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 480
+  },
+  {
+    "sample": "NestedConditions.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 419
+  },
+  {
+    "sample": "NestedConditions.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 394
+  },
+  {
+    "sample": "NestedLoops.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 456
+  },
+  {
+    "sample": "NestedLoops.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 400
+  },
+  {
+    "sample": "NestedLoops.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 389
+  },
+  {
+    "sample": "NumericForLoop.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 395
+  },
+  {
+    "sample": "NumericForLoop.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 394
+  },
+  {
+    "sample": "NumericForLoop.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 434
+  },
+  {
+    "sample": "RecursiveFunction.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 423
+  },
+  {
+    "sample": "RecursiveFunction.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 439
+  },
+  {
+    "sample": "RecursiveFunction.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 424
+  },
+  {
+    "sample": "Repeat.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 475
+  },
+  {
+    "sample": "Repeat.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 415
+  },
+  {
+    "sample": "Repeat.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 369
+  },
+  {
+    "sample": "RepeatBreakContinue.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 397
+  },
+  {
+    "sample": "RepeatBreakContinue.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 406
+  },
+  {
+    "sample": "RepeatBreakContinue.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 406
+  },
+  {
+    "sample": "ShortCircuitAssign.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 449
+  },
+  {
+    "sample": "ShortCircuitAssign.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 426
+  },
+  {
+    "sample": "ShortCircuitAssign.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 398
+  },
+  {
+    "sample": "TernaryChains.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 444
+  },
+  {
+    "sample": "TernaryChains.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 412
+  },
+  {
+    "sample": "TernaryChains.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 396
+  },
+  {
+    "sample": "WhileCondition.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 405
+  },
+  {
+    "sample": "WhileCondition.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 430
+  },
+  {
+    "sample": "WhileCondition.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 387
+  },
+  {
+    "sample": "WhileTrue.luauc",
+    "mode": "decompile",
+    "passed": true,
+    "elapsed": 432
+  },
+  {
+    "sample": "WhileTrue.luauc",
+    "mode": "disassemble",
+    "passed": true,
+    "elapsed": 429
+  },
+  {
+    "sample": "WhileTrue.luauc",
+    "mode": "cfg",
+    "passed": true,
+    "elapsed": 421
+  }
+]
