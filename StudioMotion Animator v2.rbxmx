@@ -1,0 +1,429 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+	<External>null</External>
+	<External>nil</External>
+	<Item class="Script" referent="RBX50A4BCD8275F4D498D5FF522313D9144">
+		<Properties>
+			<ProtectedString name="Source"><![CDATA[local Selection = game:GetService("Selection")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local ServerStorage = game:GetService("ServerStorage")
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+
+local toolbar = plugin:CreateToolbar("StudioMotion")
+local openButton = toolbar:CreateButton("StudioMotion", "Open StudioMotion Animator", "")
+local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, true, false, 820, 660, 560, 420)
+local widget = plugin:CreateDockWidgetPluginGui("StudioMotion_Animator_v2", info)
+widget.Title = "StudioMotion Animator v2"
+
+local C = {
+	bg=Color3.fromRGB(22,24,30), panel=Color3.fromRGB(31,34,42),
+	panel2=Color3.fromRGB(41,45,55), line=Color3.fromRGB(59,65,78),
+	text=Color3.fromRGB(235,238,245), muted=Color3.fromRGB(151,161,178),
+	blue=Color3.fromRGB(83,111,181), gold=Color3.fromRGB(244,190,83),
+	red=Color3.fromRGB(205,83,91), green=Color3.fromRGB(87,172,132)
+}
+local function ui(class, props, parent)
+	local o=Instance.new(class)
+	for k,v in pairs(props or {}) do o[k]=v end
+	o.Parent=parent
+	return o
+end
+local function round(o, n) ui("UICorner",{CornerRadius=UDim.new(0,n or 5)},o) end
+local root=ui("Frame",{BackgroundColor3=C.bg,BorderSizePixel=0,Size=UDim2.fromScale(1,1)},widget)
+ui("UIPadding",{PaddingTop=UDim.new(0,9),PaddingBottom=UDim.new(0,9),PaddingLeft=UDim.new(0,9),PaddingRight=UDim.new(0,9)},root)
+ui("UIListLayout",{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder},root)
+
+local function bar(parent,h,color)
+	local f=ui("Frame",{BackgroundColor3=color or C.panel,BorderSizePixel=0,Size=UDim2.new(1,0,0,h)},parent)
+	round(f,6); return f
+end
+local function row(parent,h)
+	local f=ui("Frame",{BackgroundTransparency=1,Size=UDim2.new(1,0,0,h)},parent)
+	ui("UIListLayout",{FillDirection=Enum.FillDirection.Horizontal,Padding=UDim.new(0,5),VerticalAlignment=Enum.VerticalAlignment.Center},f)
+	return f
+end
+local function txt(parent,s,w,color,size)
+	return ui("TextLabel",{BackgroundTransparency=1,Text=s,TextColor3=color or C.text,Font=Enum.Font.Gotham,TextSize=size or 11,
+		TextXAlignment=Enum.TextXAlignment.Left,Size=UDim2.new(0,w or 100,1,0)},parent)
+end
+local function btn(parent,s,w,fn)
+	local b=ui("TextButton",{Text=s,BackgroundColor3=C.panel2,BorderSizePixel=0,TextColor3=C.text,
+		Font=Enum.Font.GothamMedium,TextSize=11,Size=UDim2.new(0,w,0,28)},parent)
+	round(b,5); if fn then b.MouseButton1Click:Connect(fn) end; return b
+end
+local function box(parent,s,w)
+	local b=ui("TextBox",{Text=s,ClearTextOnFocus=false,BackgroundColor3=C.bg,BorderSizePixel=0,
+		TextColor3=C.text,Font=Enum.Font.Gotham,TextSize=11,Size=UDim2.new(0,w,0,28)},parent)
+	round(b,5); ui("UIStroke",{Color=C.line,Thickness=1},b); return b
+end
+local head=bar(root,36)
+txt(head,"  STUDIOMOTION  /  ANIMATION EDITOR",300,C.text,13).Font=Enum.Font.GothamBold
+txt(head,"V2  •  MULTI-TRACK MOTOR6D",190,C.muted,9).Position=UDim2.new(1,-195,0,0)
+
+local rigbar=bar(root,38)
+local rr=row(rigbar,38)
+local rigLabel=txt(rr,"  NO RIG LOADED",250,C.muted,11)
+local loadRigButton=btn(rr,"LOAD SELECTED RIG",125)
+local reset=btn(rr,"RESET POSE",80)
+local save=btn(rr,"SAVE PROJECT",92)
+local load=btn(rr,"LOAD PROJECT",92)
+
+local transport=bar(root,38)
+local tr=row(transport,38)
+local play=btn(tr,"▶ PLAY",72)
+local stop=btn(tr,"■ STOP",68)
+local add=btn(tr,"◆ KEYFRAME",92)
+local del=btn(tr,"DELETE KEY",78)
+local copy=btn(tr,"COPY KEY",72)
+local paste=btn(tr,"PASTE KEY",75)
+txt(tr,"TIME",30,C.muted,9); local timeBox=box(tr,"0.000",64)
+txt(tr,"LENGTH",38,C.muted,9); local lengthBox=box(tr,"5",42)
+txt(tr,"FPS",22,C.muted,9); local fpsBox=box(tr,"30",38)
+txt(tr,"SNAP",32,C.muted,9); local snapBox=box(tr,"1",32)
+
+local tools=bar(root,34)
+local er=row(tools,34)
+txt(er,"EASING",52,C.muted,9)
+local easing=btn(er,"LINEAR ▾",95)
+local export=btn(er,"EXPORT KEYFRAMESEQUENCE",190)
+local import=btn(er,"IMPORT SELECTED SEQUENCE",190)
+
+local timeline=ui("Frame",{BackgroundColor3=C.panel,BorderSizePixel=0,Size=UDim2.new(1,0,1,-224)},root)
+round(timeline,7)
+ui("UIStroke",{Color=C.line,Thickness=1},timeline)
+local top=ui("Frame",{BackgroundColor3=C.panel2,BorderSizePixel=0,Size=UDim2.new(1,0,0,29)},timeline)
+round(top,6)
+txt(top,"  TIMELINE  •  JOINT TRACKS",240,C.muted,10).Font=Enum.Font.GothamBold
+local zoomOut=btn(top,"−",28); zoomOut.Position=UDim2.new(1,-65,0,0)
+local zoomIn=btn(top,"+",28); zoomIn.Position=UDim2.new(1,-33,0,0)
+
+local body=ui("Frame",{BackgroundTransparency=1,Position=UDim2.new(0,0,0,31),Size=UDim2.new(1,0,1,-31)},timeline)
+local headerWidth=180
+local names=ui("ScrollingFrame",{BackgroundColor3=C.panel,BorderSizePixel=0,Position=UDim2.new(0,0,0,26),
+	Size=UDim2.new(0,headerWidth,1,-26),CanvasSize=UDim2.new(),ScrollBarThickness=4,ScrollingDirection=Enum.ScrollingDirection.Y},body)
+local ruler=ui("Frame",{BackgroundColor3=C.panel2,BorderSizePixel=0,Position=UDim2.new(0,headerWidth,0,0),
+	Size=UDim2.new(1,-headerWidth,0,26),ClipsDescendants=true},body)
+local tracksFrame=ui("ScrollingFrame",{BackgroundColor3=C.bg,BorderSizePixel=0,Position=UDim2.new(0,headerWidth,0,26),
+	Size=UDim2.new(1,-headerWidth,1,-26),CanvasSize=UDim2.new(),ScrollBarThickness=7,
+	ScrollingDirection=Enum.ScrollingDirection.XY},body)
+local statusbar=bar(root,28)
+local status=txt(statusbar,"  Ready. Select a Motor6D rig, then click Load Selected Rig.",500,C.muted,10)
+
+local rig=nil
+local tracks={}
+local original={}
+local selectedTrack=1
+local selectedKey=nil
+local copied=nil
+local current=0
+local pixels=100
+local playing=false
+local playConn=nil
+local playClock=0
+local playStart=0
+local easingNames={"Linear","Constant","Sine","Quad","Cubic","Quart","Quint","Back","Bounce","Elastic"}
+local easeIndex=1
+
+local function message(s) status.Text="  "..s end
+local function num(b,default) local n=tonumber(b.Text); if not n or n~=n then return default end; return n end
+local function length() return math.max(0.05,num(lengthBox,5)) end
+local function frameRate() return math.clamp(num(fpsBox,30),1,120) end
+local function snap(t)
+	local n=math.max(0,num(snapBox,1)); if n==0 then return math.max(0,t) end
+	local step=n/frameRate(); return math.max(0,math.floor(t/step+0.5)*step)
+end
+local function stopPlayback()
+	playing=false
+	if playConn then playConn:Disconnect(); playConn=nil end
+	play.Text="▶ PLAY"
+end
+local function selectedModel()
+	for _,v in ipairs(Selection:Get()) do
+		if v:IsA("Model") then return v end
+		local m=v:FindFirstAncestorOfClass("Model"); if m then return m end
+	end
+end
+local function clear(container)
+	for _,v in ipairs(container:GetChildren()) do if v:IsA("GuiObject") then v:Destroy() end end
+end
+local function sort(track) table.sort(track.keys,function(a,b) return a.time<b.time end) end
+local function findKey(track,t)
+	for i,k in ipairs(track.keys) do if math.abs(k.time-t)<0.0001 then return i end end
+end
+local function easingAlpha(style,a)
+	if style=="Constant" then return 0 end
+	local enum=(Enum.EasingStyle :: any)[style] or Enum.EasingStyle.Linear
+	local ok,v=pcall(function() return TweenService:GetValue(math.clamp(a,0,1),enum,Enum.EasingDirection.InOut) end)
+	return ok and v or a
+end
+local function evaluate(track,t)
+	if #track.keys==0 then return nil end
+	sort(track)
+	if t<=track.keys[1].time then return track.keys[1].cf end
+	if t>=track.keys[#track.keys].time then return track.keys[#track.keys].cf end
+	for i=1,#track.keys-1 do
+		local a,b=track.keys[i],track.keys[i+1]
+		if t>=a.time and t<=b.time then
+			local alpha=(t-a.time)/math.max(0.000001,b.time-a.time)
+			return a.cf:Lerp(b.cf,easingAlpha(a.easing,alpha))
+		end
+	end
+end
+local function apply(t)
+	for _,track in ipairs(tracks) do
+		if track.motor.Parent then local cf=evaluate(track,t); if cf then track.motor.Transform=cf end end
+	end
+end
+local function setTime(t)
+	current=math.clamp(t,0,length()); timeBox.Text=string.format("%.3f",current); apply(current)
+end
+
+local function draw()
+	clear(ruler); clear(tracksFrame); clear(names)
+	local width=math.max(300,length()*pixels)
+	tracksFrame.CanvasSize=UDim2.new(0,width,0,#tracks*30)
+	names.CanvasSize=UDim2.new(0,0,0,#tracks*30)
+	local step=pixels>130 and 0.5 or (pixels>60 and 1 or 2)
+	local t=0
+	while t<=length() do
+		local x=t*pixels
+		ui("Frame",{BackgroundColor3=C.line,BorderSizePixel=0,Position=UDim2.new(0,x,0,0),Size=UDim2.new(0,1,1,0)},ruler)
+		ui("TextLabel",{BackgroundTransparency=1,Text=string.format("%.1f",t),TextColor3=C.muted,
+			Font=Enum.Font.Gotham,TextSize=9,TextXAlignment=Enum.TextXAlignment.Left,
+			Position=UDim2.new(0,x+3,0,0),Size=UDim2.new(0,34,1,0)},ruler)
+		t+=step
+	end
+	for i,track in ipairs(tracks) do
+		local y=(i-1)*30
+		local nb=ui("TextButton",{Text=(i==selectedTrack and "▸ " or "   ")..track.name,
+			TextXAlignment=Enum.TextXAlignment.Left,BackgroundColor3=i==selectedTrack and C.blue or C.panel,
+			BorderSizePixel=0,TextColor3=C.text,Font=Enum.Font.Gotham,TextSize=10,
+			Position=UDim2.new(0,0,0,y),Size=UDim2.new(1,-2,0,29)},names)
+		nb.MouseButton1Click:Connect(function() selectedTrack=i; selectedKey=nil; draw() end)
+		ui("Frame",{BackgroundColor3=i==selectedTrack and Color3.fromRGB(35,42,58) or C.bg,
+			BorderSizePixel=0,Position=UDim2.new(0,0,0,y),Size=UDim2.new(0,width,0,29)},tracksFrame)
+		for ki,k in ipairs(track.keys) do
+			local diamond=ui("TextButton",{Text="◆",TextSize=13,Font=Enum.Font.GothamBold,
+				TextColor3=(selectedKey and selectedKey.track==i and selectedKey.key==ki) and Color3.new(1,1,1) or C.gold,
+				BackgroundTransparency=1,BorderSizePixel=0,Position=UDim2.new(0,k.time*pixels-9,0,y+2),
+				Size=UDim2.new(0,19,0,24),ZIndex=4},tracksFrame)
+			diamond.MouseButton1Click:Connect(function()
+				selectedTrack=i; selectedKey={track=i,key=ki}; setTime(k.time); draw()
+			end)
+		end
+	end
+	ui("Frame",{Name="Playhead",BackgroundColor3=C.red,BorderSizePixel=0,
+		Position=UDim2.new(0,current*pixels,0,0),Size=UDim2.new(0,2,1,0),ZIndex=8},tracksFrame)
+	tracksFrame.CanvasPosition=Vector2.new(tracksFrame.CanvasPosition.X,names.CanvasPosition.Y)
+end
+
+local function loadRig(model)
+	stopPlayback(); rig=model; tracks={}; original={}; selectedTrack=1; selectedKey=nil; current=0
+	if not rig then rigLabel.Text="  NO RIG LOADED"; message("Select a Model first."); draw(); return end
+	local motors={}
+	for _,d in ipairs(rig:GetDescendants()) do
+		if d:IsA("Motor6D") and d.Part0 and d.Part1 then table.insert(motors,d) end
+	end
+	table.sort(motors,function(a,b) return a:GetFullName()<b:GetFullName() end)
+	for _,m in ipairs(motors) do
+		original[m]=m.Transform
+		table.insert(tracks,{motor=m,keys={},name=m.Name.."  ·  "..m.Part1.Name})
+	end
+	rigLabel.Text=string.format("  %s  |  %d JOINTS",rig.Name:upper(),#tracks)
+	message(#tracks>0 and "Rig loaded. Pose it, set a time, and insert keyframes." or "No Motor6D joints found.")
+	draw()
+end
+local function insertKey()
+	if not rig or #tracks==0 then message("Load a Motor6D rig first."); return end
+	local t=math.min(length(),snap(num(timeBox,current))); current=t; timeBox.Text=string.format("%.3f",t)
+	for _,track in ipairs(tracks) do
+		local idx=findKey(track,t)
+		local k={time=t,cf=track.motor.Transform,easing=easingNames[easeIndex]}
+		if idx then track.keys[idx]=k else table.insert(track.keys,k) end
+		sort(track)
+	end
+	selectedKey=nil; draw(); message(string.format("Captured %d joint keys at %.3f seconds.",#tracks,t))
+end
+local function deleteKey()
+	if not selectedKey then message("Select a key diamond first."); return end
+	local track=tracks[selectedKey.track]
+	if track and track.keys[selectedKey.key] then
+		table.remove(track.keys,selectedKey.key); selectedKey=nil; draw(); message("Selected joint key deleted.")
+	end
+end
+local function copyKey()
+	if not selectedKey then message("Select a key first."); return end
+	local k=tracks[selectedKey.track].keys[selectedKey.key]
+	if k then copied={time=k.time,cf=k.cf,easing=k.easing}; message("Key copied.") end
+end
+local function pasteKey()
+	if not copied or not tracks[selectedTrack] then message("Copy a key and select a target track."); return end
+	local track=tracks[selectedTrack]; local t=math.min(length(),snap(num(timeBox,current)))
+	local idx=findKey(track,t); local k={time=t,cf=copied.cf,easing=copied.easing}
+	if idx then track.keys[idx]=k else table.insert(track.keys,k) end
+	sort(track); draw(); message("Pasted key to selected joint track.")
+end
+local function playPreview()
+	if playing then return end
+	local has=false; for _,tr in ipairs(tracks) do if #tr.keys>0 then has=true break end end
+	if not rig or not has then message("Load a rig and add keyframes first."); return end
+	playing=true; play.Text="▶ PLAYING"; playClock=os.clock(); playStart=current
+	playConn=RunService.Heartbeat:Connect(function()
+		if not playing then return end
+		local t=playStart+os.clock()-playClock
+		if t>length() then t=t%length(); playClock=os.clock(); playStart=t end
+		current=t; timeBox.Text=string.format("%.3f",t); apply(t)
+		local ph=tracksFrame:FindFirstChild("Playhead"); if ph then ph.Position=UDim2.new(0,t*pixels,0,0) end
+	end)
+	message("Preview playing.")
+end
+local function resetPose()
+	stopPlayback()
+	for m,cf in pairs(original) do if m.Parent then m.Transform=cf end end
+	setTime(0); draw(); message("Restored original loaded pose.")
+end
+local function saveProject()
+	if not rig then message("Load a rig before saving."); return end
+	local data={version=2,rigName=rig.Name,length=length(),fps=frameRate(),tracks={}}
+	for _,track in ipairs(tracks) do
+		local td={name=track.motor.Name,part0=track.motor.Part0.Name,part1=track.motor.Part1.Name,keys={}}
+		for _,k in ipairs(track.keys) do table.insert(td.keys,{time=k.time,cf={k.cf:GetComponents()},easing=k.easing}) end
+		table.insert(data.tracks,td)
+	end
+	local ok,encoded=pcall(function() return HttpService:JSONEncode(data) end)
+	if not ok then message("Project encode failed: "..tostring(encoded)); return end
+	local key="StudioMotionV2_"..rig.Name
+	local success,err=pcall(function() plugin:SetSetting(key,encoded); plugin:SetSetting("StudioMotionV2_Last",key) end)
+	message(success and ("Project saved locally: "..key) or ("Save failed: "..tostring(err)))
+end
+local function loadProject()
+	if not rig then message("Load the target rig first."); return end
+	local key=plugin:GetSetting("StudioMotionV2_Last")
+	local encoded=type(key)=="string" and plugin:GetSetting(key) or nil
+	if type(encoded)~="string" then message("No saved StudioMotion project found."); return end
+	local ok,data=pcall(function() return HttpService:JSONDecode(encoded) end)
+	if not ok or type(data.tracks)~="table" then message("Project data is invalid."); return end
+	local lookup={}
+	for _,tr in ipairs(tracks) do lookup[tr.motor.Name.."|"..tr.motor.Part0.Name.."|"..tr.motor.Part1.Name]=tr end
+	local count=0
+	for _,saved in ipairs(data.tracks) do
+		local tr=lookup[tostring(saved.name).."|"..tostring(saved.part0).."|"..tostring(saved.part1)]
+		if tr then
+			tr.keys={}
+			for _,k in ipairs(saved.keys or {}) do
+				if type(k.cf)=="table" and #k.cf==12 then
+					local good,cf=pcall(function() return CFrame.new(table.unpack(k.cf)) end)
+					if good then table.insert(tr.keys,{time=tonumber(k.time) or 0,cf=cf,easing=tostring(k.easing or "Linear")}) end
+				end
+			end
+			count+=1
+		end
+	end
+	lengthBox.Text=tostring(tonumber(data.length) or 5); fpsBox.Text=tostring(tonumber(data.fps) or 30)
+	draw(); message("Loaded saved data into "..count.." matching tracks.")
+end
+local function exportSequence()
+	if not rig then message("Load a rig first."); return end
+	local times,seen={},{}
+	for _,tr in ipairs(tracks) do for _,k in ipairs(tr.keys) do if not seen[k.time] then seen[k.time]=true; table.insert(times,k.time) end end end
+	table.sort(times); if #times==0 then message("No keys to export."); return end
+	local seq=Instance.new("KeyframeSequence"); seq.Name=rig.Name.."_StudioMotion"; seq.Priority=Enum.AnimationPriority.Action
+	local motorForPart={}
+	for _,tr in ipairs(tracks) do motorForPart[tr.motor.Part1]=tr.motor end
+	for _,t in ipairs(times) do
+		local kf=Instance.new("Keyframe"); kf.Name=string.format("Key_%.3f",t); kf.Time=t
+		local rootPose=Instance.new("Pose"); rootPose.Name="HumanoidRootPart"; rootPose.CFrame=CFrame.identity; rootPose.Parent=kf
+		local poses={}
+		for _,tr in ipairs(tracks) do
+			local p=Instance.new("Pose"); p.Name=tr.motor.Name; p.CFrame=evaluate(tr,t) or CFrame.identity; p.Weight=1
+			local style="Linear"; for _,k in ipairs(tr.keys) do if math.abs(k.time-t)<0.0001 then style=k.easing; break end end
+			p.EasingStyle=(Enum.PoseEasingStyle :: any)[style] or Enum.PoseEasingStyle.Linear
+			p.EasingDirection=Enum.PoseEasingDirection.InOut; poses[tr.motor]=p
+		end
+		for _,tr in ipairs(tracks) do
+			local parentMotor=motorForPart[tr.motor.Part0]
+			poses[tr.motor].Parent=(parentMotor and poses[parentMotor]) or rootPose
+		end
+		kf.Parent=seq
+	end
+	local old=ServerStorage:FindFirstChild(seq.Name); if old then old:Destroy() end
+	seq.Parent=ServerStorage; Selection:Set({seq}); ChangeHistoryService:SetWaypoint("StudioMotion Export")
+	message("Exported "..#times.." key times to ServerStorage: "..seq.Name)
+end
+local function importSequence()
+	local seq
+	for _,v in ipairs(Selection:Get()) do if v:IsA("KeyframeSequence") then seq=v break end end
+	if not seq then message("Select a KeyframeSequence in Explorer first."); return end
+	if not rig then message("Load a target rig first."); return end
+	local byName={}; for _,tr in ipairs(tracks) do tr.keys={}; byName[tr.motor.Name]=tr end
+	local function readPose(pose,kf)
+		local tr=byName[pose.Name]
+		if tr then table.insert(tr.keys,{time=kf.Time,cf=pose.CFrame,easing="Linear"}) end
+		for _,child in ipairs(pose:GetSubPoses()) do readPose(child,kf) end
+	end
+	for _,kf in ipairs(seq:GetKeyframes()) do for _,p in ipairs(kf:GetPoses()) do readPose(p,kf) end end
+	draw(); message("Imported matching joint tracks from "..seq.Name)
+end
+
+loadRigButton.MouseButton1Click:Connect(function() loadRig(selectedModel()) end)
+reset.MouseButton1Click:Connect(resetPose)
+play.MouseButton1Click:Connect(playPreview)
+stop.MouseButton1Click:Connect(function() stopPlayback(); message("Playback stopped.") end)
+add.MouseButton1Click:Connect(insertKey)
+del.MouseButton1Click:Connect(deleteKey)
+copy.MouseButton1Click:Connect(copyKey)
+paste.MouseButton1Click:Connect(pasteKey)
+save.MouseButton1Click:Connect(saveProject)
+load.MouseButton1Click:Connect(loadProject)
+export.MouseButton1Click:Connect(exportSequence)
+import.MouseButton1Click:Connect(importSequence)
+zoomIn.MouseButton1Click:Connect(function() pixels=math.min(400,pixels*1.25); draw() end)
+zoomOut.MouseButton1Click:Connect(function() pixels=math.max(25,pixels/1.25); draw() end)
+easing.MouseButton1Click:Connect(function()
+	easeIndex+=1; if easeIndex>#easingNames then easeIndex=1 end
+	easing.Text=string.upper(easingNames[easeIndex]).." ▾"
+	message("New keys will use "..easingNames[easeIndex].." easing.")
+end)
+timeBox.FocusLost:Connect(function() stopPlayback(); setTime(num(timeBox,current)); draw() end)
+lengthBox.FocusLost:Connect(function() lengthBox.Text=tostring(length()); draw() end)
+fpsBox.FocusLost:Connect(function() fpsBox.Text=tostring(frameRate()) end)
+snapBox.FocusLost:Connect(function() snapBox.Text=tostring(math.max(0,num(snapBox,1))) end)
+tracksFrame.InputBegan:Connect(function(inputObject)
+	if inputObject.UserInputType==Enum.UserInputType.MouseButton1 then
+		local x=inputObject.Position.X-tracksFrame.AbsolutePosition.X+tracksFrame.CanvasPosition.X
+		setTime(x/pixels); draw()
+	end
+end)
+tracksFrame:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+	names.CanvasPosition=Vector2.new(0,tracksFrame.CanvasPosition.Y)
+	ruler.Position=UDim2.new(0,headerWidth-tracksFrame.CanvasPosition.X,0,0)
+end)
+names:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+	tracksFrame.CanvasPosition=Vector2.new(tracksFrame.CanvasPosition.X,names.CanvasPosition.Y)
+end)
+openButton.Click:Connect(function() widget.Enabled=not widget.Enabled end)
+plugin.Unloading:Connect(function()
+	stopPlayback()
+	for m,cf in pairs(original) do if m.Parent then m.Transform=cf end end
+end)
+draw()
+
+]]></ProtectedString>
+			<bool name="Disabled">false</bool>
+			<Content name="LinkedSource"><null></null></Content>
+			<token name="RunContext">0</token>
+			<string name="ScriptGuid">{83640674-4ED7-4F6F-8B3E-DDBCE3AD08F1}</string>
+			<BinaryString name="AttributesSerialize"></BinaryString>
+			<SecurityCapabilities name="Capabilities">0</SecurityCapabilities>
+			<bool name="DefinesCapabilities">false</bool>
+			<string name="Name">StudioMotion Animator v2</string>
+			<BinaryString name="SerializedOverrides"></BinaryString>
+			<int64 name="SourceAssetId">-1</int64>
+			<SharedString name="Tags">yuZpQdnvvUBOTYh1jqZ2cA==</SharedString>
+		</Properties>
+	</Item>
+	<SharedStrings>
+		<SharedString md5="yuZpQdnvvUBOTYh1jqZ2cA=="></SharedString>
+	</SharedStrings>
+</roblox>
