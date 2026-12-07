@@ -45,7 +45,7 @@ local function errorComment(message)
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.3.0",
+    Version = "1.4.0",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -201,6 +201,15 @@ function LunaUX.diagnose(sourceText)
     return {warnings = warnings, syntaxValidated = false, semanticValidated = false,
         method = "heuristic tokens; comments/strings ignored; interpolations opaque"}
 end
+-- Metadata only: version recognition does not certify the configured backend.
+function LunaUX.inspectBytecode(source)
+    local data = rawBytecode(source)
+    assert(type(data) == "string" and #data > 0, "Empty or invalid bytecode")
+    local version = data:byte(1)
+    return {bytecodeVersion = version, inputBytes = #data,
+        experimentalClasses = version == 100,
+        backendSupport = "backend-dependent; not probed by this method"}
+end
 function LunaUX.decompileDetailed(source, options)
     local started = os.clock()
     local ok, result, bytecodeVersion = pcall(function()
@@ -213,9 +222,15 @@ function LunaUX.decompileDetailed(source, options)
             semanticValidated = false, engine = "LunaUX", backend = backend}
     end
     local diagnosis = LunaUX.diagnose(result)
+    if bytecodeVersion == 100 then
+        diagnosis.warnings[#diagnosis.warnings + 1] = {
+            code = "EXPERIMENTAL_CLASS_BYTECODE", line = 1,
+            message = "Experimental Luau class bytecode (v100). Inspect reconstructed class scope, private fields and methods; runtime equivalence is not verified.",
+        }
+    end
     return {ok = true, source = result, warnings = diagnosis.warnings,
         syntaxValidated = false, semanticValidated = false,
-        bytecodeVersion = bytecodeVersion, elapsedSeconds = os.clock() - started,
+        bytecodeVersion = bytecodeVersion, experimentalClasses = bytecodeVersion == 100, elapsedSeconds = os.clock() - started,
         engine = "LunaUX", backend = backend}
 end
 function LunaUX.decompileBatch(sources, options)
