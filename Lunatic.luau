@@ -45,7 +45,7 @@ local function errorComment(message)
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.4.1",
+    Version = "1.4.2",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -59,6 +59,13 @@ local function perform(mode, source, options)
     local data = rawBytecode(source)
     assert(type(data) == "string" and #data > 0, "Empty or invalid bytecode")
     assert(#data <= 2 * 1024 * 1024, "Bytecode exceeds 2 MiB")
+    -- Experimental class integration disabled at user request (v1.4.2).
+    -- Reject before encoding/sending, for all operation modes.
+    if data:byte(1) == 100 then
+        error(setmetatable({code = "CLASS_SUPPORT_DISABLED", attempts = 0, retryable = false,
+            message = "Experimental Luau class bytecode v100 is disabled in this build; no request was sent."},
+            {__tostring = function(e) return e.message end}), 0)
+    end
     if options ~= nil then
         assert(type(options) == "table", "Options must be a table")
         for key, value in pairs(options) do
@@ -244,7 +251,6 @@ function LunaUX.inspectBytecode(source)
     assert(type(data) == "string" and #data > 0, "Empty or invalid bytecode")
     local version = data:byte(1)
     return {bytecodeVersion = version, inputBytes = #data,
-        experimentalClasses = version == 100,
         backendSupport = "backend-dependent; not probed by this method"}
 end
 function LunaUX.decompileDetailed(source, options)
@@ -262,15 +268,9 @@ function LunaUX.decompileDetailed(source, options)
             semanticValidated = false, engine = "LunaUX", backend = backend}
     end
     local diagnosis = LunaUX.diagnose(result)
-    if bytecodeVersion == 100 then
-        diagnosis.warnings[#diagnosis.warnings + 1] = {
-            code = "EXPERIMENTAL_CLASS_BYTECODE", line = 1,
-            message = "Experimental Luau class bytecode (v100). Inspect reconstructed class scope, private fields and methods; runtime equivalence is not verified.",
-        }
-    end
     return {ok = true, source = result, warnings = diagnosis.warnings,
         syntaxValidated = false, semanticValidated = false,
-        bytecodeVersion = bytecodeVersion, experimentalClasses = bytecodeVersion == 100, elapsedSeconds = os.clock() - started,
+        bytecodeVersion = bytecodeVersion, elapsedSeconds = os.clock() - started,
         engine = "LunaUX", backend = backend}
 end
 function LunaUX.decompileBatch(sources, options)
