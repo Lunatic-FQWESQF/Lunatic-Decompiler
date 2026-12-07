@@ -45,7 +45,7 @@ local function errorComment(message)
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.2.0",
+    Version = "1.3.0",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -137,6 +137,109 @@ local function call(mode, source, options)
     local ok, result = pcall(perform, mode, source, options)
     if not ok then return errorComment(result) end
     return mode == "decompile" and cleanSourceHeader(result) or result
+end
+-- Original Lunatic inspection helpers; no Oracle/Roblox source is embedded.
+-- Hide comments and string literals before heuristic token inspection. This is
+-- not a Luau parser. Interpolated strings are opaque (expressions are not checked).
+local function maskNonCode(text)
+    local out, i, n = {}, 1, #text
+    local function longEnd(pos)
+        local equals = text:match("^%[(=*)%[", pos)
+        if equals == nil then return nil end
+        local close = "]" .. equals .. "]"
+        local _, finish = text:find(close, pos + #equals + 2, true)
+        return finish or n
+    end
+    local function hide(a, b)
+        -- Preserve newline layout for meaningful line numbers.
+        out[#out + 1] = text:sub(a, b):gsub("[^\r\n]", " ")
+    end
+    while i <= n do
+        local c = text:sub(i, i)
+        if text:sub(i, i + 1) == "--" then
+            local finish = longEnd(i + 2)
+            if not finish then finish = (text:find("\n", i + 2, true) or (n + 1)) - 1 end
+            hide(i, finish)
+            i = finish + 1
+        elseif c == '"' or c == "'" or c == "`" then
+            local finish = i + 1
+            while finish <= n do
+                local at = text:sub(finish, finish)
+                if at == "\\" then finish = finish + 2
+                elseif at == c then break
+                else finish = finish + 1 end
+            end
+            finish = math.min(finish, n)
+            hide(i, finish)
+            i = finish + 1
+        elseif c == "[" and longEnd(i) then
+            local finish = longEnd(i)
+            hide(i, finish)
+            i = finish + 1
+        else
+            out[#out + 1] = c
+            i = i + 1
+        end
+    end
+    return table.concat(out)
+end
+function LunaUX.diagnose(sourceText)
+    assert(type(sourceText) == "string", "diagnose expects decompiled source text")
+    local warnings = {}
+    local masked = maskNonCode(sourceText)
+    local function warnAt(code, message, offset)
+        local _, lines = masked:sub(1, offset - 1):gsub("\n", "\n")
+        warnings[#warnings + 1] = {code = code, message = message, line = lines + 1}
+    end
+    local offset = masked:find("%f[%a_]goto%s+[%a_][%w_]*")
+    if offset then warnAt("POSSIBLE_GOTO", "Possible goto-style control flow; inspect manually. No automatic rewrite was attempted.", offset) end
+    offset = masked:find("::%s*[%a_][%w_]*%s*::")
+    if offset then warnAt("POSSIBLE_LABEL", "Possible Lua-style label; Luau output may be invalid. Inspect manually.", offset) end
+    if sourceText:match("^%s*$") then
+        warnings[#warnings + 1] = {code = "EMPTY_OUTPUT", message = "Backend returned empty source.", line = 1}
+    end
+    return {warnings = warnings, syntaxValidated = false, semanticValidated = false,
+        method = "heuristic tokens; comments/strings ignored; interpolations opaque"}
+end
+function LunaUX.decompileDetailed(source, options)
+    local started = os.clock()
+    local ok, result, bytecodeVersion = pcall(function()
+        local data = rawBytecode(source)
+        local text = cleanSourceHeader(perform("decompile", data, options))
+        return text, data:byte(1)
+    end)
+    if not ok then
+        return {ok = false, error = tostring(result), warnings = {}, syntaxValidated = false,
+            semanticValidated = false, engine = "LunaUX", backend = backend}
+    end
+    local diagnosis = LunaUX.diagnose(result)
+    return {ok = true, source = result, warnings = diagnosis.warnings,
+        syntaxValidated = false, semanticValidated = false,
+        bytecodeVersion = bytecodeVersion, elapsedSeconds = os.clock() - started,
+        engine = "LunaUX", backend = backend}
+end
+function LunaUX.decompileBatch(sources, options)
+    local limit = math.floor(math.max(1, math.min(tonumber(config.BatchLimit) or 16, 32)))
+    if type(sources) ~= "table" then
+        return {ok = false, error = "Expected a dense array of script Instances or raw bytecode", results = {}}
+    end
+    local count = 0
+    for key in pairs(sources) do
+        if type(key) ~= "number" or key < 1 or key % 1 ~= 0 or key > limit then
+            return {ok = false, error = "Expected a dense array with at most " .. limit .. " entries", results = {}}
+        end
+        count = count + 1
+    end
+    for i = 1, count do
+        if sources[i] == nil then return {ok = false, error = "Sparse arrays are not supported", results = {}} end
+    end
+    local results, allOk = {}, true
+    for i = 1, count do
+        results[i] = LunaUX.decompileDetailed(sources[i], options)
+        results[i].index = i
+        if not results[i].ok then allOk = false end
+    end
+    return {ok = allOk, count = count, results = results}
 end
 function LunaUX.decompile(source, options) return call("decompile", source, options) end
 function LunaUX.disassemble(source) return call("disassemble", source) end
