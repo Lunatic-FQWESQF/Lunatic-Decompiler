@@ -45,7 +45,7 @@ local function errorComment(message)
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.4.2",
+    Version = "1.4.3",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -66,11 +66,18 @@ local function perform(mode, source, options)
             message = "Experimental Luau class bytecode v100 is disabled in this build; no request was sent."},
             {__tostring = function(e) return e.message end}), 0)
     end
+    -- Reference-style output asks the engine for plain locals, not guessed renames.
+    -- Copy options: never mutate the caller's table.
     if options ~= nil then
         assert(type(options) == "table", "Options must be a table")
         for key, value in pairs(options) do
             assert(type(key) == "string" and type(value) == "boolean", "Options must contain string keys and boolean values")
         end
+    end
+    if mode == "decompile" and (config.Style or "reference") == "reference" then
+        local merged = {typeAnnotations = false, useConst = false, emitUtf = true}
+        for key, value in pairs(options or {}) do merged[key] = value end
+        options = merged
     end
     local encoded = encode64(data)
     local payload = {bytecode = encoded}
@@ -161,21 +168,35 @@ local function perform(mode, source, options)
 end
 -- Presentation-only cleanup. Never strip licenses or arbitrary source comments.
 -- CFG JSON and disassembly remain unchanged. Retain upstream credit in this file.
+local SAVE_HEADER = "-- Saved by UniversalSynSaveInstance (Join to Copy Games) https://discord.gg/wx4ThpAsmw"
 local function cleanSourceHeader(text)
-    if config.StripHeaders == false then return text end
-    local removed = false
-    for _ = 1, 2 do
-        local line, rest = text:match("^([^\n]*)\n(.*)$")
-        if not line then break end
-        line = line:gsub("\r$", "")
-        local banner = line:match("^%-%- %[%[ lunaux%-decompiler%.dev |.* %]%]$")
-        local metadata = line:match("^%-%- %[%[ Luau version %d+ | Types version %d+ | took .* %]%]$")
-        if not banner and not metadata then break end
-        text = rest
-        removed = true
+    -- Only a recognized, contiguous leading banner block is inspected.
+    -- Never touch statements, strings, function comments, copyright/license lines.
+    if config.StripHeaders ~= false then
+        local removed = false
+        for _ = 1, 32 do
+            local line, rest = text:match("^([^\n]*)\n(.*)$")
+            if not line then break end
+            line = line:gsub("\r$", "")
+            local banner = line:match("^%-%- %[%[ lunaux%-decompiler%.dev |.* %]%]$")
+            local metadata = line:match("^%-%- %[%[ Luau version %d+ | Types version %d+ | took .* %]%]$")
+            local knownCredit = line == SAVE_HEADER or line:match("^%-%- Decompiled with ")
+                or line:match("^%-%- Decompiled using ") or line:match("^%-%- Executor:")
+            if not banner and not metadata and not knownCredit and not (removed and line:match("^%s*$")) then break end
+            text = rest
+            removed = true
+        end
     end
-    if removed then text = text:gsub("^\r?\n", "", 1) end
+    if config.IncludeSaveHeader ~= false then
+        -- User-requested presentation label, not proof that a save tool ran.
+        if text == SAVE_HEADER or text:sub(1, #SAVE_HEADER + 1) == SAVE_HEADER .. "\n" then return text end
+        return SAVE_HEADER .. "\n\n" .. text
+    end
     return text
+end
+function LunaUX.formatSource(text)
+    assert(type(text) == "string", "formatSource expects source text")
+    return cleanSourceHeader(text)
 end
 local function call(mode, source, options)
     local ok, result = pcall(perform, mode, source, options)
@@ -272,6 +293,15 @@ function LunaUX.decompileDetailed(source, options)
         syntaxValidated = false, semanticValidated = false,
         bytecodeVersion = bytecodeVersion, elapsedSeconds = os.clock() - started,
         engine = "LunaUX", backend = backend}
+end
+-- Explicit alternative request to the SAME configured backend. May still fail.
+function LunaUX.decompileConservative(source)
+    return LunaUX.decompileDetailed(source, {
+        typeAnnotations = false, useConst = false, stringInterpolation = false,
+        transformCompoundAssignments = false, virtualizeContinues = false,
+        collapseGuardClasuses = false, inlineEmptyFunctions = false,
+        inlineTroughBlock = false, emitUtf = true,
+    })
 end
 function LunaUX.decompileBatch(sources, options)
     local limit = math.floor(math.max(1, math.min(tonumber(config.BatchLimit) or 16, 32)))
