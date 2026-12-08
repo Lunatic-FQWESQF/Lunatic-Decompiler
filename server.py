@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parent
 PYTHON=ROOT/'runtime/python/bin/python3'
 LIMIT=2*1024*1024
 slots=threading.BoundedSemaphore(3)
-OPTIONS={'transformCompoundAssignments':True,'virtualizeContinues':True,'showFunctionInfo':True,'upvalueComments':True,'forNumericSugaring':False,'genericForSugaring':False,'collapseGuardClasuses':True,'expandWhileCondition':False,'inlineEmptyFunctions':True,'emitUtf':True,'useConst':False,'stringInterpolation':True,'typeAnnotations':True,'inlineTroughBlock':False}
+OPTIONS={'transformCompoundAssignments':True,'virtualizeContinues':True,'showFunctionInfo':True,'upvalueComments':True,'forNumericSugaring':False,'genericForSugaring':False,'collapseGuardClasuses':True,'expandWhileCondition':False,'inlineEmptyFunctions':True,'emitUtf':True,'useConst':False,'stringInterpolation':True,'typeAnnotations':False,'inlineTroughBlock':False}
 def run(req):
     if req.get('mode','decompile') not in ('decompile','disassemble','cfg'): raise ValueError('Unsupported operation')
     b=base64.b64decode(req.get('bytecode',''),validate=True)
@@ -15,6 +15,8 @@ def run(req):
     if b[0] not in range(3,15): raise ValueError('Unsupported Luau bytecode version. Use raw .luauc/.bin, not source, model, or compressed data.')
     opts=req.get('options',{})
     if not isinstance(opts,dict) or any(k not in OPTIONS or type(v)!=bool for k,v in opts.items()): raise ValueError('Unknown option or non-boolean value')
+    if req.get('mode','decompile')=='decompile':
+        req=dict(req, options={'typeAnnotations':False,'useConst':False,'emitUtf':True,**opts})
     if not slots.acquire(blocking=False): raise ValueError('Engine busy. Please retry shortly.')
     start=time.perf_counter()
     try:
