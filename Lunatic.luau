@@ -45,7 +45,7 @@ local function errorComment(message)
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.4.3",
+    Version = "1.5.0",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -168,8 +168,10 @@ local function perform(mode, source, options)
 end
 -- Presentation-only cleanup. Never strip licenses or arbitrary source comments.
 -- CFG JSON and disassembly remain unchanged. Retain upstream credit in this file.
+local formatReferenceLayout
 local SAVE_HEADER = "-- Saved by UniversalSynSaveInstance (Join to Copy Games) https://discord.gg/wx4ThpAsmw"
 local function cleanSourceHeader(text)
+    if formatReferenceLayout and config.FormatLayout ~= false then text = formatReferenceLayout(text) end
     -- Only a recognized, contiguous leading banner block is inspected.
     -- Never touch statements, strings, function comments, copyright/license lines.
     if config.StripHeaders ~= false then
@@ -207,7 +209,7 @@ end
 -- Hide comments and string literals before heuristic token inspection. This is
 -- not a Luau parser. Interpolated strings are opaque (expressions are not checked).
 local function maskNonCode(text)
-    local out, i, n = {}, 1, #text
+    local out, spans, i, n = {}, {}, 1, #text
     local function longEnd(pos)
         local equals = text:match("^%[(=*)%[", pos)
         if equals == nil then return nil end
@@ -216,8 +218,39 @@ local function maskNonCode(text)
         return finish or n
     end
     local function hide(a, b)
+        spans[#spans + 1] = {a, b}
         -- Preserve newline layout for meaningful line numbers.
         out[#out + 1] = text:sub(a, b):gsub("[^\r\n]", " ")
+    end
+    local scanQuoted, scanExpression
+    scanQuoted = function(pos, quote)
+        local at = pos + 1
+        while at <= n do
+            local c = text:sub(at, at)
+            if c == "\\" then at = at + 2
+            elseif c == quote then return at
+            elseif quote == "`" and c == "{" then at = scanExpression(at + 1)
+            else at = at + 1 end
+        end
+        return n
+    end
+    scanExpression = function(pos)
+        local depth, at = 1, pos
+        while at <= n do
+            local c = text:sub(at, at)
+            if c == '"' or c == "'" or c == "`" then at = scanQuoted(at, c) + 1
+            elseif text:sub(at, at + 1) == "--" then
+                local finish = longEnd(at + 2)
+                at = finish and (finish + 1) or (text:find("\n", at + 2, true) or (n + 1))
+            elseif c == "[" and longEnd(at) then at = longEnd(at) + 1
+            elseif c == "{" then depth = depth + 1; at = at + 1
+            elseif c == "}" then
+                depth = depth - 1
+                if depth == 0 then return at + 1 end
+                at = at + 1
+            else at = at + 1 end
+        end
+        return n + 1
     end
     while i <= n do
         local c = text:sub(i, i)
@@ -227,14 +260,7 @@ local function maskNonCode(text)
             hide(i, finish)
             i = finish + 1
         elseif c == '"' or c == "'" or c == "`" then
-            local finish = i + 1
-            while finish <= n do
-                local at = text:sub(finish, finish)
-                if at == "\\" then finish = finish + 2
-                elseif at == c then break
-                else finish = finish + 1 end
-            end
-            finish = math.min(finish, n)
+            local finish = scanQuoted(i, c)
             hide(i, finish)
             i = finish + 1
         elseif c == "[" and longEnd(i) then
@@ -246,7 +272,58 @@ local function maskNonCode(text)
             i = i + 1
         end
     end
+    return table.concat(out), spans
+end
+-- Whitespace-only reference layout. Existing block indentation is respected;
+-- no parser-free guess is made about scope, operators, expressions or names.
+formatReferenceLayout = function(text)
+    local masked, spans = maskNonCode(text)
+    local out, position, spanIndex, lastBlank = {}, 1, 1, false
+    local previousCode = ""
+    while position <= #text do
+        local newline = text:find("\n", position, true)
+        local finish = newline and (newline - 1) or #text
+        local line = text:sub(position, finish)
+        local maskLine = masked:sub(position, finish)
+        while spans[spanIndex] and spans[spanIndex][2] < position do spanIndex = spanIndex + 1 end
+        -- Protect entire lines that start within a multiline literal/comment,
+        -- including blank lines inside it. Their bytes and line endings stay exact.
+        local inside = spans[spanIndex] and spans[spanIndex][1] < position and spans[spanIndex][2] >= position
+        if inside then
+            out[#out + 1] = line .. (newline and "\n" or "")
+            lastBlank = false
+            previousCode = ""
+        else
+            local code = maskLine:match("^%s*(.-)%s*$") or ""
+            local blank = line:match("^%s*$") ~= nil
+            if not blank or not lastBlank then
+                local leading = line:match("^[ \t]*") or ""
+                local width = 0
+                for ch in leading:gmatch(".") do
+                    if ch == "\t" then width = width + (4 - width % 4) else width = width + 1 end
+                end
+                local indent = string.rep("\t", math.floor(width / 4)) .. string.rep(" ", width % 4)
+                local topFunction = width == 0 and (code:match("^local%s+function%s+") or code:match("^function%s+[%a_]"))
+                if topFunction and #out > 0 and not lastBlank and previousCode ~= "" then out[#out + 1] = "\n" end
+                if blank then
+                    out[#out + 1] = newline and "\n" or ""
+                else
+                    -- Leading whitespace is outside the protected token; don't
+                    -- change the rest of a line (including literal/comment bytes).
+                    out[#out + 1] = indent .. line:sub(#leading + 1) .. (newline and "\n" or "")
+                end
+                lastBlank = blank
+                if code ~= "" then previousCode = code end
+            end
+        end
+        if not newline then break end
+        position = newline + 1
+    end
     return table.concat(out)
+end
+function LunaUX.formatLayout(text)
+    assert(type(text) == "string", "formatLayout expects source text")
+    return formatReferenceLayout(text)
 end
 function LunaUX.diagnose(sourceText)
     assert(type(sourceText) == "string", "diagnose expects decompiled source text")
