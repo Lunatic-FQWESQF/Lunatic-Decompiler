@@ -45,7 +45,7 @@ local function errorComment(message)
 end
 local LunaUX = {
     Name = "Lunatic Decompiler",
-    Version = "1.5.0",
+    Version = "1.5.1",
     Backend = backend,
     BaseURL = base,
     Engine = "LunaUX",
@@ -169,6 +169,7 @@ end
 -- Presentation-only cleanup. Never strip licenses or arbitrary source comments.
 -- CFG JSON and disassembly remain unchanged. Retain upstream credit in this file.
 local formatReferenceLayout
+local layoutPasses = 0
 local SAVE_HEADER = "-- Saved by UniversalSynSaveInstance (Join to Copy Games) https://discord.gg/wx4ThpAsmw"
 local function cleanSourceHeader(text)
     if formatReferenceLayout and config.FormatLayout ~= false then text = formatReferenceLayout(text) end
@@ -277,9 +278,10 @@ end
 -- Whitespace-only reference layout. Existing block indentation is respected;
 -- no parser-free guess is made about scope, operators, expressions or names.
 formatReferenceLayout = function(text)
+    layoutPasses = layoutPasses + 1
     local masked, spans = maskNonCode(text)
     local out, position, spanIndex, lastBlank = {}, 1, 1, false
-    local previousCode = ""
+    local previousCode, previousWidth = "", -1
     while position <= #text do
         local newline = text:find("\n", position, true)
         local finish = newline and (newline - 1) or #text
@@ -303,8 +305,33 @@ formatReferenceLayout = function(text)
                     if ch == "\t" then width = width + (4 - width % 4) else width = width + 1 end
                 end
                 local indent = string.rep("\t", math.floor(width / 4)) .. string.rep(" ", width % 4)
-                local topFunction = width == 0 and (code:match("^local%s+function%s+") or code:match("^function%s+[%a_]"))
-                if topFunction and #out > 0 and not lastBlank and previousCode ~= "" then out[#out + 1] = "\n" end
+                -- Convert only a real trailing generated line-info comment,
+                -- verified against lexical spans (never text inside a literal).
+                local commentAt, lineNumber, extra = line:match("()%-%-%[%[%s*Line:%s*(%d+)(.-)%]%]%s*\r?$")
+                if commentAt then
+                    local absolute = position + commentAt - 1
+                    local isComment = false
+                    for j = spanIndex, #spans do
+                        if spans[j][1] > absolute then break end
+                        if spans[j][1] == absolute then isComment = true; break end
+                    end
+                    if isComment then
+                        line = line:sub(1, commentAt - 1) .. "-- line: " .. lineNumber .. extra:gsub("%s+$", "") .. (line:sub(-1) == "\r" and "\r" or "")
+                    end
+                end
+                local namedFunction = code:match("^local%s+function%s+") or code:match("^function%s+[%a_]")
+                local currentLocal = code:match("^local%s+") ~= nil
+                local previousLocal = previousCode:match("^local%s+") ~= nil
+                local currentControl = code:match("^if%s+") or code:match("^for%s+") or code:match("^while%s+") or code == "repeat"
+                local closing = code:match("^end%f[^%w_]") or code == "end" or code:match("^else") or code:match("^until%s+")
+                local previousEnd = previousCode:match("^end[%s%p]*$") ~= nil
+                local previousOpen = previousCode:match("then%s*$") or previousCode:match("do%s*$") or previousCode == "else" or previousCode == "repeat" or previousCode:match("{%s*$")
+                local boundary = namedFunction or (previousEnd and not closing and code ~= "")
+                if width == previousWidth and not previousOpen and not closing and code ~= "" then
+                    boundary = boundary or currentControl or code:match("^return%f[^%w_]") or code == "return"
+                        or (currentLocal ~= previousLocal)
+                end
+                if boundary and #out > 0 and not lastBlank and previousCode ~= "" then out[#out + 1] = "\n" end
                 if blank then
                     out[#out + 1] = newline and "\n" or ""
                 else
@@ -313,7 +340,7 @@ formatReferenceLayout = function(text)
                     out[#out + 1] = indent .. line:sub(#leading + 1) .. (newline and "\n" or "")
                 end
                 lastBlank = blank
-                if code ~= "" then previousCode = code end
+                if code ~= "" then previousCode = code; previousWidth = width end
             end
         end
         if not newline then break end
@@ -408,6 +435,16 @@ function LunaUX.disassemble(source) return call("disassemble", source) end
 -- Returns raw graph JSON, or a comment on failure; callers should check before JSONDecode.
 function LunaUX.cfg(source) return call("cfg", source) end
 function LunaUX.clearCache() cache = {}; order = {} end
+function LunaUX.getIntegrationStatus()
+    return {version = LunaUX.Version, layoutEnabled = config.FormatLayout ~= false,
+        layoutPasses = layoutPasses, globalDecompileIsLunatic = env.decompile == LunaUX.decompile,
+        globalDisassembleIsLunatic = env.disassemble == LunaUX.disassemble}
+end
+function LunaUX.installGlobals()
+    env.decompile = LunaUX.decompile
+    env.disassemble = LunaUX.disassemble
+    return LunaUX.getIntegrationStatus()
+end
 -- Optional global compatibility; set InstallGlobals=false to preserve existing globals.
 env.LunaUX = LunaUX
 env.LunaticDecompiler = LunaUX
